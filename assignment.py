@@ -1,48 +1,91 @@
-def replace_value(values, index, new_value):
-    if 0 <= index < len(values):
-        values[index] = new_value
+import json
+from math import ceil
 
-def find_first(values, target):
-    for i in range(len(values)):
-        if values[i] == target:
-            return i
-    return -1
 
-def summarize(values):
-    min_value = min(values)
-    max_value = max(values)
-    total = sum(values)
-    return (min_value, max_value, total)
+def parse_line(line):
+    parts = line.rstrip("\r\n").split(",")
+    if len(parts) != 2:
+        raise ValueError("expected 2 values")
 
-original = []
+    bread = parts[0].strip().lower()
+    loaves_text = parts[1].strip()
 
-number_of_days = int(input("Enter the number of days: "))
-for i in range(number_of_days):
-    data = int(input("Enter the data use in megabytes: "))
-    original.append(data)
+    if not loaves_text.isdigit():
+        raise ValueError("loaves must be a whole number")
 
-updated = original[:]
+    loaves = int(loaves_text)
+    if loaves < 1 or loaves > 200:
+        raise ValueError("loaves must be from 1 to 200")
 
-replace_index = int(input("Enter the index to correct: "))
-new_value = int(input("Enter the new data to use: "))
-replace_value(updated, replace_index, new_value)
+    row_entry = (bread, loaves)
+    return row_entry
 
-target = int(input("Enter the data to search for: "))
-found_data = find_first(updated, target)
-target_count = updated.count(target)
+def trays_needed(loaves):
+    return ceil(loaves / 12)
 
-minimum, maximum, total = summarize(updated)
+def load_totals(filename):
+    try:
+        with open(filename, "r", encoding="utf-8") as file:
+            totals_map = json.load(file)
+            return totals_map
+    except FileNotFoundError:
+        return {}
 
-sorted_updated = sorted(updated)
+totals = load_totals("totals.json")
+lines = []
+found = True
 
-print(f"Original: {original}")
-print(f"Updated: {updated}")
-print(f"Sorted: {sorted_updated}")
-print(f"Minimum data use: {minimum} MB")
-print(f"Maximum data use: {maximum} MB")
-print(f"Total data use: {total} MB")
-if found_data != -1:
-    print(f"First matching index: {found_data}")
-else:
-    print("Target not found")
-print(f"Matching values: {target_count}")
+try:
+    with open("today.csv", "r", encoding="utf-8") as csv_file:
+        csv_file.readline()  # Skip header (line 1)
+        lines = csv_file.readlines()
+except FileNotFoundError:
+    print("File today.csv not found")
+    found = False
+
+if found:
+    accepted = 0
+    rejected = 0
+    today_loaves = 0
+    errors = []
+
+    for line_num, line in enumerate(lines, start=2):
+        if line.strip() == "":
+            continue
+        try:
+            bread, loaves = parse_line(line)
+            totals[bread] = totals.get(bread, 0) + loaves
+            today_loaves += loaves
+            accepted += 1
+        except ValueError as error:
+            rejected += 1
+            errors.append(f"line {line_num}: {error}")
+
+    with open("errors.txt", "w", encoding="utf-8") as error_file:
+        error_file.writelines(f"{err}\n" for err in errors)
+
+    with open("totals.json", "w", encoding="utf-8") as json_file:
+        json.dump(totals, json_file, indent=2)
+
+    with open("history.txt", "a", encoding="utf-8") as history_file:
+        history_file.write(
+            f"{accepted} accepted, {rejected} rejected, {today_loaves} loaves\n"
+        )
+
+    print(f"Accepted orders: {accepted}")
+    print(f"Rejected orders: {rejected}")
+    print(f"Loaves today: {today_loaves}")
+    print(f"Trays needed: {trays_needed(today_loaves)}")
+
+    if not totals:
+        print("Totals: none")
+    else:
+        print("Totals:")
+        top_bread = None
+        top_loaves = -1
+        for bread, count in totals.items():
+            print(f"  {bread}: {count}")
+            if count > top_loaves:
+                top_bread = bread
+                top_loaves = count
+        print(f"Top bread: {top_bread} ({top_loaves} loaves)")
